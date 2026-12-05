@@ -2,6 +2,7 @@ import 'package:classipod/core/constants/app_palette.dart';
 import 'package:classipod/core/constants/assets.dart';
 import 'package:classipod/core/extensions/build_context_extensions.dart';
 import 'package:classipod/core/services/media_cache.dart';
+import 'package:classipod/core/widgets/cover_flip_shuttle.dart';
 import 'package:classipod/features/music/album/models/album_model.dart';
 import 'package:flutter/cupertino.dart';
 
@@ -81,6 +82,7 @@ class AlbumListTile extends StatelessWidget {
                   tag:
                       heroTag ??
                       '${albumDetails.albumName}-${albumDetails.albumArtistName}',
+                  flightShuttleBuilder: coverFlipShuttleBuilder,
                   child: Image(
                     image: coverArtProvider(
                       path: albumDetails.albumArtPath,

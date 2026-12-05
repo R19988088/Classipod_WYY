@@ -1,3 +1,4 @@
+import 'package:classipod/core/constants/constants.dart';
 import 'package:classipod/features/now_playing/widgets/album_reflective_art.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,7 +55,10 @@ void main() {
         .toList();
     expect(clips, hasLength(2));
     for (final clip in clips) {
-      expect(clip.borderRadius, BorderRadius.circular(8));
+      expect(
+        clip.borderRadius,
+        BorderRadius.circular(Constants.coverCornerRadius),
+      );
     }
   });
 }

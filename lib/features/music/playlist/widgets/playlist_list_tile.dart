@@ -1,4 +1,5 @@
 import 'package:classipod/core/constants/app_palette.dart';
+import 'package:classipod/core/constants/constants.dart';
 import 'package:classipod/core/extensions/build_context_extensions.dart';
 import 'package:classipod/core/services/media_cache.dart';
 import 'package:classipod/features/music/playlist/models/playlist_model.dart';
@@ -64,7 +65,9 @@ class PlaylistListTile extends StatelessWidget {
                   Hero(
                     tag: heroTag ?? 'playlist-${playlistModel.name}',
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
+                      borderRadius: BorderRadius.circular(
+                        Constants.coverThumbnailCornerRadius,
+                      ),
                       child: Image(
                         image: coverArtProvider(
                           path: coverUri,

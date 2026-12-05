@@ -36,4 +36,8 @@ class Constants {
 
   static const double inputTextAlphabetContainerWidth = 180;
   static const double inputTextAlphabetSize = 15;
+
+  // Cover artwork corners, 40% tighter than the original 8 / 4.
+  static const double coverCornerRadius = 4.8;
+  static const double coverThumbnailCornerRadius = 2.4;
 }

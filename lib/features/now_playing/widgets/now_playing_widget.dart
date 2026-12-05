@@ -32,6 +32,9 @@ class NowPlayingWidget extends StatelessWidget {
                   "${nowPlayingDetails.currentMetadata?.albumName}-${nowPlayingDetails.currentMetadata?.albumArtistName}",
             ),
           ),
+          // The 150-wide art box renders a slightly smaller cover, leaving a
+          // visible gutter of roughly 10 px. 10 px more makes it ~20 px.
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

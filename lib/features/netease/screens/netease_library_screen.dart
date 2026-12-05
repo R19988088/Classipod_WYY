@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:classipod/core/constants/constants.dart';
 import 'package:classipod/core/navigation/routes.dart';
 import 'package:classipod/core/services/media_cache.dart';
 import 'package:classipod/features/custom_screen_elements/custom_screen.dart';
@@ -172,7 +173,9 @@ class _NeteaseLibraryScreenState extends ConsumerState<NeteaseLibraryScreen>
                     leading: collection.coverUrl.isEmpty
                         ? null
                         : ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
+                            borderRadius: BorderRadius.circular(
+                              Constants.coverThumbnailCornerRadius,
+                            ),
                             child: CachedNetworkImage(
                               imageUrl: collection.coverUrl,
                               httpHeaders: neteaseImageHeaders,

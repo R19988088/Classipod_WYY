@@ -1,3 +1,4 @@
+import 'package:classipod/core/widgets/cover_flip_shuttle.dart';
 import 'package:classipod/features/music/album/models/album_model.dart';
 import 'package:classipod/features/music/album/widgets/album_list_tile.dart';
 import 'package:flutter/cupertino.dart';
@@ -23,6 +24,8 @@ void main() {
     );
 
     expect(find.byType(Hero), findsOneWidget);
-    expect(tester.widget<Hero>(find.byType(Hero)).tag, heroTag);
+    final hero = tester.widget<Hero>(find.byType(Hero));
+    expect(hero.tag, heroTag);
+    expect(hero.flightShuttleBuilder, coverFlipShuttleBuilder);
   });
 }

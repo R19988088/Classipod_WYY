@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:classipod/core/constants/app_palette.dart';
 import 'package:classipod/core/constants/assets.dart';
+import 'package:classipod/core/constants/constants.dart';
 import 'package:classipod/core/services/media_cache.dart';
 import 'package:flutter/cupertino.dart';
 
@@ -32,7 +33,7 @@ class AlbumReflectiveArt extends StatefulWidget {
 
 class _AlbumReflectiveArtState extends State<AlbumReflectiveArt>
     with SingleTickerProviderStateMixin {
-  static const double _cornerRadius = 8;
+  static const double _cornerRadius = Constants.coverCornerRadius;
   static const double _reflectionRatio = 1 / 3;
 
   late final AnimationController _controller;
