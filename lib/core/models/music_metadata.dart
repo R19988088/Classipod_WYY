@@ -284,7 +284,10 @@ class MusicMetadata extends HiveObject {
             : Uri.parse(thumbnailPath!),
         rating: Rating.newStarRating(RatingStyle.range5stars, rating),
       );
-      final headers = uri.host.endsWith('music.126.net')
+      final host = uri.host;
+      final needsStreamHeaders =
+          host.endsWith('music.126.net') || host.endsWith('music.163.com');
+      final headers = needsStreamHeaders
           ? const {
               'Referer': 'https://music.163.com/',
               'User-Agent':

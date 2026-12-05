@@ -1,8 +1,6 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:classipod/core/constants/app_palette.dart';
 import 'package:classipod/core/constants/assets.dart';
 import 'package:classipod/core/services/media_cache.dart';
@@ -34,17 +32,24 @@ class AlbumReflectiveArt extends StatefulWidget {
 
 class _AlbumReflectiveArtState extends State<AlbumReflectiveArt>
     with SingleTickerProviderStateMixin {
+  static const double _cornerRadius = 8;
+  static const double _reflectionRatio = 1 / 3;
+
   late final AnimationController _controller;
   late final Animation<double> _animation;
 
   @override
   void initState() {
     super.initState();
+    // Only the entry flip needs a running controller. Every other screen
+    // paints the reflection immediately: an idle 300 ms fade made the mirror
+    // trail behind the cover each time a new page was built in Cover Flow.
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 300),
+      value: widget.flipOnEnter ? 0 : 1,
     );
-    unawaited(_controller.forward());
+    if (widget.flipOnEnter) unawaited(_controller.forward());
     _animation = CurvedAnimation(parent: _controller, curve: Curves.easeIn);
   }
 
@@ -54,20 +59,15 @@ class _AlbumReflectiveArtState extends State<AlbumReflectiveArt>
     super.dispose();
   }
 
-  ImageProvider _imageProvider() {
+  ImageProvider<Object> _imageProvider(int decodeWidth) {
     if (widget.assetPath case final assetPath?) {
       return AssetImage(assetPath);
     }
-    if (widget.thumbnailPath case final thumbnailPath?) {
-      return widget.isOnDevice
-          ? FileImage(File(thumbnailPath))
-          : CachedNetworkImageProvider(
-              thumbnailPath,
-              headers: neteaseImageHeaders,
-              cacheManager: PersistentCoverCache.instance,
-            );
-    }
-    return const AssetImage(Assets.defaultAlbumCoverImage);
+    return coverArtProvider(
+      path: widget.thumbnailPath,
+      isOnDevice: widget.isOnDevice,
+      decodeWidth: decodeWidth,
+    );
   }
 
   @override
@@ -89,9 +89,7 @@ class _AlbumReflectiveArtState extends State<AlbumReflectiveArt>
     final overlayBottomColor = isDarkTheme
         ? AppPalette.darkReflectionOverlayColor2
         : const Color(0xFFFFFFFF);
-    final overlayBorderColor = isDarkTheme
-        ? CupertinoColors.black
-        : CupertinoColors.white;
+    final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
 
     return Hero(
       tag: widget.heroTag,
@@ -143,7 +141,6 @@ class _AlbumReflectiveArtState extends State<AlbumReflectiveArt>
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            const reflectionRatio = 1 / 3;
             final availableWidth = constraints.hasBoundedWidth
                 ? constraints.maxWidth
                 : widget.imageWidth ?? 200;
@@ -153,17 +150,23 @@ class _AlbumReflectiveArtState extends State<AlbumReflectiveArt>
             final requestedWidth = widget.imageWidth ?? availableWidth;
             final coverSize = min(
               min(requestedWidth, availableWidth),
-              availableHeight / (1 + reflectionRatio),
+              availableHeight / (1 + _reflectionRatio),
             );
-            final reflectionHeight = coverSize * reflectionRatio;
+            final reflectionHeight = coverSize * _reflectionRatio;
+            // Covers arrive at 1000 px or more; decoding one at the box it is
+            // painted in keeps a page of covers cheap and lets the reflection
+            // share the cover's decoded image instead of decoding it again.
+            final decodeWidth = coverDecodeWidth(coverSize, devicePixelRatio);
 
             Widget coverImage({required double height}) => Image(
-              image: _imageProvider(),
+              image: _imageProvider(decodeWidth),
               errorBuilder: (_, _, _) => Image.asset(
                 Assets.defaultAlbumCoverImage,
                 height: height,
                 width: coverSize,
                 fit: BoxFit.cover,
+                cacheWidth: decodeWidth,
+                cacheHeight: decodeWidth,
               ),
               height: height,
               width: coverSize,
@@ -171,70 +174,65 @@ class _AlbumReflectiveArtState extends State<AlbumReflectiveArt>
               fit: BoxFit.cover,
             );
 
-            return SizedBox(
-              height: coverSize + reflectionHeight,
+            final reflection = SizedBox(
+              height: reflectionHeight,
               width: coverSize,
-              child: Column(
-                children: [
-                  SizedBox.square(
-                    dimension: coverSize,
-                    child: DecoratedBox(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(_cornerRadius),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Transform.flip(
+                      flipY: true,
+                      child: coverImage(height: reflectionHeight),
+                    ),
+                    DecoratedBox(
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(8),
-                        boxShadow: [
-                          BoxShadow(
-                            color: CupertinoColors.black.withValues(alpha: .28),
-                            blurRadius: 18,
-                            offset: const Offset(0, 10),
-                          ),
-                        ],
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: coverImage(height: coverSize),
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [overlayTopColor, overlayBottomColor],
+                        ),
                       ),
                     ),
-                  ),
-                  FadeTransition(
-                    opacity: _animation,
-                    child: SizedBox(
-                      height: reflectionHeight,
-                      width: coverSize,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Transform.flip(
-                            flipY: true,
-                            child: coverImage(height: reflectionHeight),
-                          ),
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              border: Border(
-                                left: BorderSide(
-                                  color: overlayBorderColor,
-                                  width: 0,
-                                ),
-                                right: BorderSide(
-                                  color: overlayBorderColor,
-                                  width: 0,
-                                ),
-                                bottom: BorderSide(
-                                  color: overlayBorderColor,
-                                  width: 0,
-                                ),
+                  ],
+                ),
+              ),
+            );
+
+            return RepaintBoundary(
+              child: SizedBox(
+                height: coverSize + reflectionHeight,
+                width: coverSize,
+                child: Column(
+                  children: [
+                    SizedBox.square(
+                      dimension: coverSize,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(_cornerRadius),
+                          boxShadow: [
+                            BoxShadow(
+                              color: CupertinoColors.black.withValues(
+                                alpha: .28,
                               ),
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [overlayTopColor, overlayBottomColor],
-                              ),
+                              blurRadius: 18,
+                              offset: const Offset(0, 10),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(_cornerRadius),
+                          child: coverImage(height: coverSize),
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                    if (widget.flipOnEnter)
+                      FadeTransition(opacity: _animation, child: reflection)
+                    else
+                      reflection,
+                  ],
+                ),
               ),
             );
           },

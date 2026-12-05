@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:classipod/core/constants/app_palette.dart';
 import 'package:classipod/core/extensions/build_context_extensions.dart';
 import 'package:classipod/core/services/media_cache.dart';
@@ -28,6 +26,7 @@ class PlaylistListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final decodeWidth = (46 * MediaQuery.devicePixelRatioOf(context)).round();
     final isDarkTheme =
         CupertinoTheme.of(context).brightness == Brightness.dark;
     final borderColor = isDarkTheme
@@ -67,12 +66,11 @@ class PlaylistListTile extends StatelessWidget {
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(4),
                       child: Image(
-                        image: playlistModel.songs.first.isOnDevice
-                            ? FileImage(File(coverUri!))
-                            : NetworkImage(
-                                coverUri!,
-                                headers: neteaseImageHeaders,
-                              ),
+                        image: coverArtProvider(
+                          path: coverUri,
+                          isOnDevice: playlistModel.songs.first.isOnDevice,
+                          decodeWidth: decodeWidth,
+                        ),
                         width: 46,
                         height: 46,
                         fit: BoxFit.cover,

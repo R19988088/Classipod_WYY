@@ -1,9 +1,8 @@
-import 'dart:io';
-
 import 'package:classipod/core/constants/app_palette.dart';
 import 'package:classipod/core/constants/assets.dart';
 import 'package:classipod/core/extensions/build_context_extensions.dart';
 import 'package:classipod/core/models/music_metadata.dart';
+import 'package:classipod/core/services/media_cache.dart';
 import 'package:flutter/cupertino.dart';
 
 class PlaylistSongListTile extends StatelessWidget {
@@ -24,6 +23,7 @@ class PlaylistSongListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final decodeWidth = (54 * MediaQuery.devicePixelRatioOf(context)).round();
     return GestureDetector(
       onTap: onTap,
       onLongPress: onLongPress,
@@ -53,17 +53,22 @@ class PlaylistSongListTile extends StatelessWidget {
           child: Row(
             children: [
               Image(
-                image: (songMetadata.thumbnailPath != null)
-                    ? (songMetadata.isOnDevice)
-                          ? FileImage(File(songMetadata.thumbnailPath!))
-                          : NetworkImage(songMetadata.thumbnailPath!)
-                    : const AssetImage(Assets.defaultAlbumCoverImage),
+                image: coverArtProvider(
+                  path: songMetadata.thumbnailPath,
+                  isOnDevice: songMetadata.isOnDevice,
+                  decodeWidth: decodeWidth,
+                ),
                 errorBuilder: (_, _, _) => Image.asset(
                   Assets.defaultAlbumCoverImage,
-                  fit: BoxFit.fitWidth,
+                  fit: BoxFit.cover,
+                  height: 54,
+                  width: 54,
+                  cacheWidth: decodeWidth,
+                  cacheHeight: decodeWidth,
                 ),
                 height: 54,
                 width: 54,
+                fit: BoxFit.cover,
               ),
               const SizedBox(width: 10),
               Expanded(

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:classipod/core/navigation/routes.dart';
+import 'package:classipod/core/services/media_cache.dart';
 import 'package:classipod/core/widgets/empty_state_widget.dart';
 import 'package:classipod/features/custom_screen_elements/custom_page_screen.dart';
 import 'package:classipod/features/music/cover_flow/controllers/cover_flow_favorites_controller.dart';
@@ -30,6 +31,40 @@ class _CoverFlowScreenState extends ConsumerState<CoverFlowScreen>
   void initState() {
     super.initState();
     unawaited(_hydrateNeteaseCovers());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_precacheNeighborCovers(0));
+    });
+  }
+
+  /// Warms the decoded artwork of the covers around [index] so a swipe lands
+  /// on a page whose mirror is already painted instead of a blank cover.
+  Future<void> _precacheNeighborCovers(int index) async {
+    final albums = displayItems;
+    if (albums.isEmpty) return;
+    final decodeWidth = coverDecodeWidth(
+      // The page is height-limited by the 230 px stage, reflection included.
+      230 / (1 + 1 / 3),
+      MediaQuery.devicePixelRatioOf(context),
+    );
+    for (var distance = 1; distance <= 2; distance++) {
+      for (final neighbor in [index + distance, index - distance]) {
+        if (neighbor < 0 || neighbor >= albums.length) continue;
+        final album = albums[neighbor];
+        if (album.source == CoverFlowAlbumSource.local) continue;
+        final cover = album.coverUri;
+        if (cover == null || cover.isEmpty) continue;
+        unawaited(
+          precacheImage(
+            coverArtProvider(
+              path: cover,
+              isOnDevice: false,
+              decodeWidth: decodeWidth,
+            ),
+            context,
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _hydrateNeteaseCovers() async {
@@ -72,6 +107,23 @@ class _CoverFlowScreenState extends ConsumerState<CoverFlowScreen>
     );
   }
 
+  void _handleCoverTap(int index) {
+    final page = pageController.hasClients
+        ? (pageController.page ?? currentPage)
+        : currentPage;
+    if (index == page.round()) {
+      _chooseAlbum(index);
+      return;
+    }
+    unawaited(
+      pageController.animateToPage(
+        index,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.ease,
+      ),
+    );
+  }
+
   @override
   Future<void> rotateForward() => _animateWheel(1);
 
@@ -107,6 +159,9 @@ class _CoverFlowScreenState extends ConsumerState<CoverFlowScreen>
       );
     }
 
+    final coverRatio = ref
+        .read(settingsPreferencesControllerProvider)
+        .coverRatio;
     return CupertinoPageScaffold(
       child: Column(
         children: [
@@ -118,71 +173,23 @@ class _CoverFlowScreenState extends ConsumerState<CoverFlowScreen>
               children: [
                 SizedBox(
                   height: 230,
-                  child: AnimatedBuilder(
-                    animation: pageController,
-                    builder: (context, child) {
-                      final page = pageController.hasClients
-                          ? pageController.page ?? currentPage
-                          : currentPage;
-                      return PageView.builder(
-                        controller: pageController,
-                        itemCount: displayItems.length,
-                        onPageChanged: (index) => _wheelTarget = index,
-                        itemBuilder: (context, index) {
-                          final double relativePosition = index - page;
-                          return _RetainedCoverPage(
-                            child: GestureDetector(
-                              onTap: relativePosition == 0
-                                  ? () => _chooseAlbum(index)
-                                  : () async => pageController.animateToPage(
-                                      index,
-                                      duration: const Duration(
-                                        milliseconds: 300,
-                                      ),
-                                      curve: Curves.ease,
-                                    ),
-                              child: Transform(
-                                transform: Matrix4.identity()
-                                  ..setEntry(3, 2, 0.003)
-                                  ..scaleByDouble(
-                                    (1 - relativePosition.abs()).clamp(
-                                          0.2,
-                                          0.6,
-                                        ) +
-                                        0.4,
-                                    (1 - relativePosition.abs()).clamp(
-                                          0.2,
-                                          0.6,
-                                        ) +
-                                        0.4,
-                                    (1 - relativePosition.abs()).clamp(
-                                          0.2,
-                                          0.6,
-                                        ) +
-                                        0.4,
-                                    1,
-                                  )
-                                  ..rotateY(relativePosition * 0.9),
-                                alignment: relativePosition >= 0
-                                    ? Alignment.centerLeft
-                                    : Alignment.centerRight,
-                                child: AlbumReflectiveArt(
-                                  imageWidth: 230 *
-                                      ref
-                                          .read(settingsPreferencesControllerProvider)
-                                          .coverRatio,
-                                  thumbnailPath: displayItems[index].coverUri,
-                                  isOnDevice:
-                                      displayItems[index].source ==
-                                      CoverFlowAlbumSource.local,
-                                  heroTag: displayItems[index].heroTag,
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      );
+                  // The page itself no longer rebuilds on every scroll frame:
+                  // each cover listens to the controller and only its transform
+                  // is reapplied, so a swipe repaints instead of rebuilding.
+                  child: PageView.builder(
+                    controller: pageController,
+                    itemCount: displayItems.length,
+                    onPageChanged: (index) {
+                      _wheelTarget = index;
+                      unawaited(_precacheNeighborCovers(index));
                     },
+                    itemBuilder: (context, index) => _CoverFlowCover(
+                      index: index,
+                      controller: pageController,
+                      album: displayItems[index],
+                      imageWidth: 230 * coverRatio,
+                      onTap: () => _handleCoverTap(index),
+                    ),
                   ),
                 ),
                 Positioned(
@@ -226,23 +233,51 @@ class _CoverFlowScreenState extends ConsumerState<CoverFlowScreen>
   }
 }
 
-class _RetainedCoverPage extends StatefulWidget {
-  const _RetainedCoverPage({required this.child});
+class _CoverFlowCover extends StatelessWidget {
+  const _CoverFlowCover({
+    required this.index,
+    required this.controller,
+    required this.album,
+    required this.imageWidth,
+    required this.onTap,
+  });
 
-  final Widget child;
-
-  @override
-  State<_RetainedCoverPage> createState() => _RetainedCoverPageState();
-}
-
-class _RetainedCoverPageState extends State<_RetainedCoverPage>
-    with AutomaticKeepAliveClientMixin {
-  @override
-  bool get wantKeepAlive => true;
+  final int index;
+  final PageController controller;
+  final CoverFlowAlbum album;
+  final double imageWidth;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    super.build(context);
-    return widget.child;
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, child) {
+        final page = controller.hasClients
+            ? (controller.page ?? controller.initialPage.toDouble())
+            : controller.initialPage.toDouble();
+        final relativePosition = index - page;
+        final scale = (1 - relativePosition.abs()).clamp(0.2, 0.6) + 0.4;
+        return Transform(
+          transform: Matrix4.identity()
+            ..setEntry(3, 2, 0.003)
+            ..scaleByDouble(scale, scale, scale, 1)
+            ..rotateY(relativePosition * 0.9),
+          alignment: relativePosition >= 0
+              ? Alignment.centerLeft
+              : Alignment.centerRight,
+          child: child,
+        );
+      },
+      child: GestureDetector(
+        onTap: onTap,
+        child: AlbumReflectiveArt(
+          imageWidth: imageWidth,
+          thumbnailPath: album.coverUri,
+          isOnDevice: album.source == CoverFlowAlbumSource.local,
+          heroTag: album.heroTag,
+        ),
+      ),
+    );
   }
 }

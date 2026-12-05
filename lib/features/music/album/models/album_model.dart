@@ -38,6 +38,7 @@ class AlbumModel {
   int get hashCode => Object.hash(albumName, albumArtistName);
 
   bool isOnDevice() {
+    if (albumSongs.isEmpty) return true;
     return albumSongs.first.isOnDevice;
   }
 }

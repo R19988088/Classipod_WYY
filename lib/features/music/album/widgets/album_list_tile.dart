@@ -1,8 +1,7 @@
-import 'dart:io';
-
 import 'package:classipod/core/constants/app_palette.dart';
 import 'package:classipod/core/constants/assets.dart';
 import 'package:classipod/core/extensions/build_context_extensions.dart';
+import 'package:classipod/core/services/media_cache.dart';
 import 'package:classipod/features/music/album/models/album_model.dart';
 import 'package:flutter/cupertino.dart';
 
@@ -30,6 +29,7 @@ class AlbumListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final decodeWidth = (54 * MediaQuery.devicePixelRatioOf(context)).round();
     final isDarkTheme =
         CupertinoTheme.of(context).brightness == Brightness.dark;
     final borderColor = isDarkTheme
@@ -82,17 +82,22 @@ class AlbumListTile extends StatelessWidget {
                       heroTag ??
                       '${albumDetails.albumName}-${albumDetails.albumArtistName}',
                   child: Image(
-                    image: (albumDetails.albumArtPath != null)
-                        ? albumDetails.isOnDevice()
-                              ? FileImage(File(albumDetails.albumArtPath!))
-                              : NetworkImage(albumDetails.albumArtPath!)
-                        : const AssetImage(Assets.defaultAlbumCoverImage),
+                    image: coverArtProvider(
+                      path: albumDetails.albumArtPath,
+                      isOnDevice: albumDetails.isOnDevice(),
+                      decodeWidth: decodeWidth,
+                    ),
                     errorBuilder: (_, _, _) => Image.asset(
                       Assets.defaultAlbumCoverImage,
-                      fit: BoxFit.fitWidth,
+                      fit: BoxFit.cover,
+                      height: 54,
+                      width: 54,
+                      cacheWidth: decodeWidth,
+                      cacheHeight: decodeWidth,
                     ),
                     height: 54,
                     width: 54,
+                    fit: BoxFit.cover,
                   ),
                 ),
               const SizedBox(width: 10),

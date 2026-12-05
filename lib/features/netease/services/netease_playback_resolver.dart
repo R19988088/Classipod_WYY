@@ -1,56 +1,37 @@
-import 'package:classipod/features/netease/services/netease_parser.dart';
 import 'package:classipod/features/settings/models/netease_audio_format.dart';
 import 'package:classipod/features/settings/models/netease_flac_quality.dart';
+import 'package:classipod/features/settings/models/netease_mp3_bitrate.dart';
 
-typedef NeteaseEapiRequest =
-    Future<Map<String, dynamic>> Function(String level);
-typedef NeteaseWeapiRequest = Future<Map<String, dynamic>> Function();
+/// One `level`/`encodeType` pair the plain player-url endpoint understands.
+typedef NeteaseAudioQuality = ({String level, String encodeType});
 
-Future<Map<String, dynamic>> requestNeteaseEapiWithSessionRetry({
-  required Future<Map<String, dynamic>> Function() request,
-  required Future<void> Function() warmSession,
-  required bool hasLogin,
-}) async {
-  var response = await request();
-  if (response['code'] == 301 && hasLogin) {
-    try {
-      await warmSession();
-    } catch (_) {}
-    response = await request();
-  }
-  return response;
-}
+/// Maps the quality picked in settings onto the plain
+/// `/api/song/enhance/player/url/v1` endpoint, and keeps one fallback rung so a
+/// song that is not licensed at the requested quality still plays at MP3.
+///
+/// The reference client never asks the encrypted EAPI for playback addresses:
+/// it reads the plain endpoint, which the server answers for every account
+/// that can log in, and quietly downgrades the level when the account may not
+/// have it.
+abstract final class NeteasePlaybackQuality {
+  static NeteaseAudioQuality preferred({
+    required NeteaseAudioFormat format,
+    required NeteaseMp3Bitrate mp3Bitrate,
+    required NeteaseFlacQuality flacQuality,
+  }) => switch (format) {
+    NeteaseAudioFormat.mp3 => (level: mp3Level(mp3Bitrate), encodeType: 'mp3'),
+    NeteaseAudioFormat.flac => (level: flacQuality.name, encodeType: 'flac'),
+  };
 
-class NeteasePlaybackResolver {
-  const NeteasePlaybackResolver({
-    required this.format,
-    required this.flacQuality,
-    required this.requestEapi,
-    required this.requestWeapi,
-    required this.warmSession,
-    required this.hasLogin,
-  });
+  /// The rung every song falls back to when the preferred quality is not
+  /// available for this account or for this track.
+  static NeteaseAudioQuality fallback({
+    required NeteaseMp3Bitrate mp3Bitrate,
+  }) => (level: mp3Level(mp3Bitrate), encodeType: 'mp3');
 
-  final NeteaseAudioFormat format;
-  final NeteaseFlacQuality flacQuality;
-  final NeteaseEapiRequest requestEapi;
-  final NeteaseWeapiRequest requestWeapi;
-  final Future<void> Function() warmSession;
-  final bool hasLogin;
-
-  Future<String> resolve() async {
-    if (format == NeteaseAudioFormat.mp3) {
-      return NeteaseParser.playbackUrl(await requestWeapi());
-    }
-    try {
-      final response = await requestNeteaseEapiWithSessionRetry(
-        request: () => requestEapi(flacQuality.name),
-        warmSession: warmSession,
-        hasLogin: hasLogin,
-      );
-      return NeteaseParser.playbackUrl(response);
-    } catch (_) {
-      return NeteaseParser.playbackUrl(await requestWeapi());
-    }
-  }
+  static String mp3Level(NeteaseMp3Bitrate bitrate) => switch (bitrate) {
+    NeteaseMp3Bitrate.kbps128 => 'standard',
+    NeteaseMp3Bitrate.kbps192 => 'higher',
+    NeteaseMp3Bitrate.kbps320 => 'exhigh',
+  };
 }

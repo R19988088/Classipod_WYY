@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:classipod/core/constants/assets.dart';
 import 'package:classipod/core/services/media_cache.dart';
 import 'package:classipod/features/menu/controller/home_cover_controller.dart';
@@ -119,7 +118,11 @@ class _AnimatedAlbumArtScrollerState
             if (!album.isOnDevice() || File(path).existsSync())
               _CoverImage(
                 path,
-                album.isOnDevice() ? FileImage(File(path)) : NetworkImage(path),
+                coverArtProvider(
+                  path: path,
+                  isOnDevice: album.isOnDevice(),
+                  decodeWidth: 480,
+                ),
               ),
       ];
     }
@@ -141,11 +144,7 @@ class _AnimatedAlbumArtScrollerState
     for (final url in urls.where((url) => url.isNotEmpty).toSet())
       _CoverImage(
         url,
-        CachedNetworkImageProvider(
-          url,
-          headers: neteaseImageHeaders,
-          cacheManager: PersistentCoverCache.instance,
-        ),
+        coverArtProvider(path: url, isOnDevice: false, decodeWidth: 480),
       ),
   ];
 

@@ -7,6 +7,9 @@ final albumDetailsProvider = Provider<List<AlbumModel>>((ref) {
   final metadataList = ref.watch(filteredAudioFilesProvider).value;
   if (metadataList == null) return albumDetails;
 
+  // Hash lookup instead of a linear `contains`/`indexWhere` per song keeps
+  // building a large local library linear rather than quadratic.
+  final albumsByKey = <AlbumModel, AlbumModel>{};
   for (int i = 0; i < metadataList.length; i++) {
     final albumDetail = AlbumModel(
       albumName: metadataList[i].getAlbumName,
@@ -15,16 +18,12 @@ final albumDetailsProvider = Provider<List<AlbumModel>>((ref) {
       albumSongs: [metadataList[i]],
     );
 
-    // If album does not exist, add the album
-    if (!albumDetails.contains(albumDetail)) {
+    final existing = albumsByKey[albumDetail];
+    if (existing == null) {
+      albumsByKey[albumDetail] = albumDetail;
       albumDetails.add(albumDetail);
-    }
-    // If album already exists, add the song to the album
-    else {
-      final int existingIdx = albumDetails.indexWhere((e) => e == albumDetail);
-      if (existingIdx != -1) {
-        albumDetails[existingIdx].albumSongs.add(metadataList[i]);
-      }
+    } else {
+      existing.albumSongs.add(metadataList[i]);
     }
   }
 

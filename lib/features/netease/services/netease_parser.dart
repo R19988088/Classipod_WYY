@@ -191,10 +191,10 @@ abstract final class NeteaseParser {
     Map<String, dynamic> root, {
     String? fallbackCover,
   }) {
-    _requireCode(root, 200, '歌单详情');
     final playlist = root['playlist'];
     if (playlist is! Map) throw const FormatException('歌单详情缺少 playlist');
-    return tracks({'code': 200, 'songs': playlist['tracks'] ?? const []})
+    final items = playlist['tracks'] ?? (playlist['songs']);
+    return tracks({'code': 200, 'songs': items ?? const []})
         .map(
           (track) => track.copyWith(coverUrl: track.coverUrl ?? fallbackCover),
         )
@@ -202,10 +202,13 @@ abstract final class NeteaseParser {
   }
 
   static List<NeteaseTrack> albumTracks(Map<String, dynamic> root) {
-    _requireCode(root, 200, '专辑详情');
     final album = root['album'] as Map?;
     final cover = _https(_string(album?['picUrl']));
-    final items = root['songs'];
+    final data = root['data'];
+    final items =
+        root['songs'] ??
+        album?['songs'] ??
+        (data is Map ? data['songs'] : null);
     if (items is! List) throw const FormatException('专辑详情缺少 songs');
     return items
         .whereType<Map>()
@@ -280,18 +283,32 @@ abstract final class NeteaseParser {
   };
 
   static NeteaseTrack? _track(Map item, {String? fallbackCover}) {
-    final id = _integer(item['id']);
+    final id = _integer(item['id']) ?? _integer(item['songId']);
     final title = _string(item['name']);
     if (id == null || title == null) return null;
-    final album = (item['al'] as Map?) ?? (item['album'] as Map?);
+    final album = _albumOf(item);
+    final artist = _artists(item['ar'] as List? ?? item['artists'] as List?);
     return NeteaseTrack(
       id: '$id',
       title: title,
-      artist: _artists(item['ar'] as List? ?? item['artists'] as List?),
+      artist: artist.isEmpty ? '未知歌手' : artist,
       album: _string(album?['name']) ?? '',
       durationMs: _integer(item['dt']) ?? _integer(item['duration']) ?? 0,
       coverUrl: _https(_string(album?['picUrl'])) ?? fallbackCover,
     );
+  }
+
+  /// Playlist endpoints send `al` as an object, the cloud drive sends it as a
+  /// one element array, and some podcast programs only carry `album`.
+  static Map? _albumOf(Map item) {
+    for (final value in [item['al'], item['album']]) {
+      if (value is Map) return value;
+      if (value is List && value.isNotEmpty) {
+        final first = value.first;
+        if (first is Map) return first;
+      }
+    }
+    return null;
   }
 
   static String _artists(List? values) =>
